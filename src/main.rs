@@ -1,3 +1,4 @@
+#[derive(Debug, PartialEq)]
 struct Tensor {
     data: Vec<f32>,
     shape: Vec<usize>,
@@ -6,7 +7,7 @@ struct Tensor {
 
 impl Tensor {
     fn compute_strides(shape: &[usize]) -> Vec<usize> {
-        let mut strides = vec![1; shape.len()];
+        let mut strides: Vec<usize> = vec![1; shape.len()];
         for i in (0..shape.len().saturating_sub(1)).rev() {
             strides[i] = strides[i + 1] * shape[i + 1];
         }
@@ -14,8 +15,8 @@ impl Tensor {
     }
 
     pub fn zeros(shape: Vec<usize>) -> Self {
-        let size = shape.iter().product();
-        let strides = Self::compute_strides(&shape);
+        let size: usize = shape.iter().product();
+        let strides: Vec<usize> = Self::compute_strides(&shape);
         Self {
             data: vec![0.0; size],
             shape,
@@ -24,8 +25,8 @@ impl Tensor {
     }
 
     pub fn ones(shape: Vec<usize>) -> Self {
-        let size = shape.iter().product();
-        let strides = Self::compute_strides(&shape);
+        let size: usize = shape.iter().product();
+        let strides: Vec<usize> = Self::compute_strides(&shape);
         Self {
             data: vec![1.0; size],
             shape,
@@ -34,8 +35,8 @@ impl Tensor {
     }
 
     pub fn from_vec(data: Vec<f32>, shape: Vec<usize>) -> Self {
-        let size = shape.iter().product();
-        let strides = Self::compute_strides(&shape);
+        let size: usize = shape.iter().product();
+        let strides: Vec<usize> = Self::compute_strides(&shape);
         assert_eq!(data.len(), size, "Data length does not match shape");
         Self {
             data,
@@ -66,6 +67,55 @@ impl Tensor {
     pub fn set(&mut self, indices: &[usize], value: f32) {
         let index: usize = self.flat_index(indices);
         self.data[index] = value;
+    }
+
+    pub fn add(&self, other_tensor: &Self) -> Self {
+        assert_eq!(self.shape, other_tensor.shape, "Shapes must match");
+
+        let data: Vec<f32> = self
+            .data
+            .iter()
+            .zip(other_tensor.data.iter())
+            .map(|(&a, &b)| a + b)
+            .collect();
+
+        Self {
+            data,
+            shape: self.shape.clone(),
+            strides: self.strides.clone(),
+        }
+    }
+
+    pub fn sub(&self, other_tensor: &Self) -> Self {
+        assert_eq!(self.shape, other_tensor.shape, "Shapes must match");
+        let data: Vec<f32> = self
+            .data
+            .iter()
+            .zip(other_tensor.data.iter())
+            .map(|(&a, &b)| a - b)
+            .collect();
+
+        Self {
+            data,
+            shape: self.shape.clone(),
+            strides: self.strides.clone(),
+        }
+    }
+
+    pub fn mul(&self, other_tensor: &Self) -> Self {
+        assert_eq!(self.shape, other_tensor.shape, "Shapes must match");
+        let data: Vec<f32> = self
+            .data
+            .iter()
+            .zip(other_tensor.data.iter())
+            .map(|(&a, &b)| a * b)
+            .collect();
+
+        Self {
+            data,
+            shape: self.shape.clone(),
+            strides: self.strides.clone(),
+        }
     }
 }
 
@@ -149,11 +199,106 @@ mod tests {
     }
 
     #[test]
-fn test_3d_strides() {
-    let data: Vec<f32> = (0..24).map(|x| x as f32).collect();
-    let t = Tensor::from_vec(data, vec![2, 3, 4]);
-    // Index [1, 2, 3] = 1*(12) + 2*(4) + 3*(1) = 23.0
-    assert_eq!(t.get(&[1, 2, 3]), 23.0);
-}
+    fn test_3d_strides() {
+        let data: Vec<f32> = (0..24).map(|x| x as f32).collect();
+        let t = Tensor::from_vec(data, vec![2, 3, 4]);
+        // Index [1, 2, 3] = 1*(12) + 2*(4) + 3*(1) = 23.0
+        assert_eq!(t.get(&[1, 2, 3]), 23.0);
+    }
 
+    #[test]
+    fn test_add() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0], vec![3]);
+        let t2: Tensor = Tensor::from_vec(vec![4.0, 5.0, 6.0], vec![3]);
+        let t3: Tensor = Tensor::from_vec(vec![5.0, 7.0, 9.0], vec![3]);
+        assert_eq!(t1.add(&t2), t3);
+    }
+
+    #[test]
+    #[should_panic(expected = "Shapes must match")]
+    fn test_add_panic_1d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0], vec![3]);
+        let t2: Tensor = Tensor::from_vec(vec![4.0, 5.0], vec![2]);
+        let _ = t1.add(&t2);
+    }
+
+    #[test]
+    fn test_sub() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0], vec![3]);
+        let t2: Tensor = Tensor::from_vec(vec![4.0, 5.0, 6.0], vec![3]);
+        let t3: Tensor = Tensor::from_vec(vec![-3.0, -3.0, -3.0], vec![3]);
+        assert_eq!(t1.sub(&t2), t3);
+    }
+
+    #[test]
+    #[should_panic(expected = "Shapes must match")]
+    fn test_sub_panic_1d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0], vec![3]);
+        let t2: Tensor = Tensor::from_vec(vec![4.0, 5.0], vec![2]);
+        let _ = t1.sub(&t2);
+    }
+
+    #[test]
+    fn test_mul() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0], vec![3]);
+        let t2: Tensor = Tensor::from_vec(vec![4.0, 5.0, 6.0], vec![3]);
+        let t3: Tensor = Tensor::from_vec(vec![4.0, 10.0, 18.0], vec![3]);
+        assert_eq!(t1.mul(&t2), t3);
+    }
+
+    #[test]
+    #[should_panic(expected = "Shapes must match")]
+    fn test_mul_panic_1d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0], vec![3]);
+        let t2: Tensor = Tensor::from_vec(vec![4.0, 5.0], vec![2]);
+        let _ = t1.mul(&t2);
+    }
+
+    #[test]
+    fn test_add_2d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+        let t2: Tensor = Tensor::from_vec(vec![5.0, 6.0, 7.0, 8.0], vec![2, 2]);
+        let t3: Tensor = Tensor::from_vec(vec![6.0, 8.0, 10.0, 12.0], vec![2, 2]);
+        assert_eq!(t1.add(&t2), t3);
+    }
+
+    #[test]
+    #[should_panic(expected = "Shapes must match")]
+    fn test_add_panic_2d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+        let t2: Tensor = Tensor::from_vec(vec![5.0, 6.0, 7.0], vec![3, 1]);
+        let _ = t1.add(&t2);
+    }
+
+    #[test]
+    fn test_sub_2d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+        let t2: Tensor = Tensor::from_vec(vec![5.0, 6.0, 7.0, 8.0], vec![2, 2]);
+        let t3: Tensor = Tensor::from_vec(vec![-4.0, -4.0, -4.0, -4.0], vec![2, 2]);
+        assert_eq!(t1.sub(&t2), t3);
+    }
+
+    #[test]
+    #[should_panic(expected = "Shapes must match")]
+    fn test_sub_panic_2d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+        let t2: Tensor = Tensor::from_vec(vec![5.0, 6.0, 7.0], vec![3, 1]);
+        let _ = t1.sub(&t2);
+    }
+
+    #[test]
+    fn test_mul_2d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+        let t2: Tensor = Tensor::from_vec(vec![5.0, 6.0, 7.0, 8.0], vec![2, 2]);
+        let t3: Tensor = Tensor::from_vec(vec![5.0, 12.0, 21.0, 32.0], vec![2, 2]);
+        assert_eq!(t1.mul(&t2), t3);
+    }
+
+    #[test]
+    #[should_panic(expected = "Shapes must match")]
+    fn test_mul_panic_2d() {
+        let t1: Tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+        let t2: Tensor = Tensor::from_vec(vec![5.0, 6.0, 7.0], vec![3, 1]);
+        let _ = t1.mul(&t2);
+    }
 }
